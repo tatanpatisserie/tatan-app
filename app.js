@@ -296,9 +296,15 @@ function lineaCosto(l){
   return { costo: num(l.precio)*num(l.cant)*num(neg().costoDefault)/100, real:false };
 }
 const IVA_PCT = 21;
+// Productos que no llevan descuento por % (bolsas, cajas, cookies navideñas, confituras). Se puede cambiar en cada renglón.
+const CATS_SIN_DESC = ['Bolsas y cajas','Cookies navideñas','Confituras'];
+const RE_SIN_DESC = /^(bolsa tatan|caja de pd|caja pan dulce|caja grande)|cookie|confitura|garrapi|(almendras|cereal|mani) con choco/;
+function esSinDesc(l){ if(l.sinDesc!=null) return !!l.sinDesc; const pr = l.pid && typeof prodById==='function' ? prodById(l.pid) : null;
+  if(pr && (pr.sinDesc || CATS_SIN_DESC.includes(pr.cat))) return true; return RE_SIN_DESC.test(norm(l.nombre||'').trim()); }
 function totPedido(p){
   const sub = sum(p.items||[], l=>num(l.cant)*num(l.precio));
-  const desc = num(p.descPct) ? Math.round(sub*num(p.descPct))/100 : num(p.descuento);
+  const baseDesc = num(p.descPct) ? sum((p.items||[]).filter(l=>!esSinDesc(l)), l=>num(l.cant)*num(l.precio)) : sub;
+  const desc = num(p.descPct) ? Math.round(baseDesc*num(p.descPct))/100 : num(p.descuento);
   const total = sub - desc; const envio = num(p.envio);
   // IVA solo en mayoristas "con IVA": los precios de lista mayorista son sin IVA. No suma a lo facturado (es del fisco).
   const iva = p.iva ? Math.round(total*IVA_PCT)/100 : 0;
@@ -985,7 +991,7 @@ function itemsEditor(items){
   return '<div class="stack" style="gap:8px"><h3>Productos</h3>'+
     buscadorProductos('Cantidad y producto, ej: 5 pan dulce · ↑ ↓ y Enter')+
     '<div class="lines">'+
-    (items.length? items.map((l,i)=>'<div class="line"><div class="nm">'+esc(l.nombre)+(l.pid?'':'<small>ítem libre</small>')+'</div><input class="f num" id="it-c-'+i+'" data-it="'+i+'" data-k="cant" type="text" inputmode="decimal" step="any" value="'+esc(l.cant)+'" aria-label="Cantidad"><input class="f num" id="it-p-'+i+'" data-it="'+i+'" data-k="precio" type="text" inputmode="decimal" step="any" value="'+esc(l.precio)+'" aria-label="Precio unitario"><button class="rm" data-act="rmItem" data-i="'+i+'" aria-label="Quitar">×</button></div>').join('') : '<div class="muted" style="font-size:13px">Todavía no agregaste productos.</div>')+
+    (items.length? items.map((l,i)=>'<div class="line"><div class="nm">'+esc(l.nombre)+(l.pid?'':'<small>ítem libre</small>')+(SH&&SH.draft&&num(SH.draft.descPct)&&SH.draft.canal!=='Mayorista'?'<button class="sdesc'+(esSinDesc(l)?' on':'')+'" data-act="tglSinDesc" data-i="'+i+'">'+(esSinDesc(l)?'Sin descuento':'Con '+num(SH.draft.descPct)+'% desc.')+'</button>':'')+'</div><input class="f num" id="it-c-'+i+'" data-it="'+i+'" data-k="cant" type="text" inputmode="decimal" step="any" value="'+esc(l.cant)+'" aria-label="Cantidad"><input class="f num" id="it-p-'+i+'" data-it="'+i+'" data-k="precio" type="text" inputmode="decimal" step="any" value="'+esc(l.precio)+'" aria-label="Precio unitario"><button class="rm" data-act="rmItem" data-i="'+i+'" aria-label="Quitar">×</button></div>').join('') : '<div class="muted" style="font-size:13px">Todavía no agregaste productos.</div>')+
     '</div>'+(items.length?'<div class="row muted" style="font-size:11.5px;justify-content:flex-end;gap:4px;padding-right:44px"><span style="width:64px;text-align:center">cant.</span><span style="width:96px;text-align:center">precio unit.</span></div>':'')+'</div>';
 }
 const telKey = t => { const x=String(t||'').replace(/\D/g,''); return x.length>=8 ? x.slice(-8) : ''; };
@@ -1077,7 +1083,7 @@ SHEETS.pedMay = function(){
 function resumenPedido(d){
   const t = totPedido(d); const n = neg();
   return [n.nombre+' · '+(d.canal==='Mayorista'?'Remito'+(d.remito?' N° '+d.remito:''):'Pedido'), d.clienteNombre?'Cliente: '+d.clienteNombre:'', d.retiraOtro&&d.retiraNombre?'Retira: '+d.retiraNombre:'', d.entrega?'Entrega: '+fdateShort(d.entrega)+(d.hora?' '+d.hora:''):'', '',
-    ...(d.items||[]).map(l=>'• '+l.cant+' × '+l.nombre+' — '+$(num(l.cant)*num(l.precio))),
+    ...(d.items||[]).map(l=>'• '+l.cant+' × '+l.nombre+' — '+$(num(l.cant)*num(l.precio))+(num(d.descPct)&&esSinDesc(l)?' (sin desc.)':'')),
     t.desc?'Descuento'+(num(d.descPct)?' '+num(d.descPct)+'%':'')+': −'+$(t.desc):'', t.iva?'Subtotal: '+$(t.total):'', t.iva?'IVA '+IVA_PCT+'%: '+$(t.iva):'', t.envio?'Envío: '+$(t.envio):'', 'Total'+(d.canal==='Mayorista'?(d.iva?' con IVA':' sin IVA'):'')+': '+$(t.aCobrar), t.pagado?'Pagado: '+$(t.pagado):'', t.pagado&&t.saldo>0.5?'Saldo a abonar: '+$(t.saldo):'', d.notas?'\nNotas: '+d.notas:''].filter(x=>x!=='').join('\n').replace(/\n\n+/g,'\n\n');
 }
 SHEETS.presu = function(){
@@ -1096,7 +1102,7 @@ SHEETS.presu = function(){
 function textoPresu(d){
   const n = neg(); const t = totPedido(d);
   return [n.nombre+' · Presupuesto N° '+pad(d.numero||0), d.clienteNombre?'Cliente: '+d.clienteNombre:'', d.evento?'Evento: '+d.evento+(d.invitados?' ('+d.invitados+' invitados)':''):'', d.fechaEvento?'Fecha del evento: '+fdate(d.fechaEvento):'', '',
-    ...(d.items||[]).map(l=>'• '+l.cant+' × '+l.nombre+' ('+$(l.precio)+' c/u) — '+$(num(l.cant)*num(l.precio))),
+    ...(d.items||[]).map(l=>'• '+l.cant+' × '+l.nombre+' ('+$(l.precio)+' c/u) — '+$(num(l.cant)*num(l.precio))+(num(d.descPct)&&esSinDesc(l)?' (sin desc.)':'')),
     t.desc?'Descuento'+(num(d.descPct)?' '+num(d.descPct)+'%':'')+': −'+$(t.desc):'', t.envio?'Envío: '+$(t.envio):'', '', 'TOTAL: '+$(t.aCobrar), t.pagado?'Seña recibida: '+$(t.pagado):'', t.pagado&&t.saldo>0.5?'Saldo: '+$(t.saldo):'', d.validoHasta?'Válido hasta el '+fdate(d.validoHasta):'', d.obs||''].filter((x,i,a)=>!(x===''&&a[i-1]==='')).join('\n');
 }
 SHEETS.doc = function(){
@@ -1121,7 +1127,7 @@ async function presuJPG(d){
   const F=(w,sz,fam)=>(w+' '+sz+'px '+(fam||'Nunito, sans-serif'));
   const wrap=(t,maxW,font)=>{ x.font=font; const out=[]; String(t||'').split('\n').forEach(par=>{ let line=''; par.split(' ').forEach(w=>{ const tst=line?line+' '+w:w; if(x.measureText(tst).width>maxW && line){ out.push(line); line=w; } else line=tst; }); out.push(line); }); return out; };
   // Medir alto
-  const colP=W-2*M-500; const filas=(d.items||[]).map(l=>({l, lines:wrap(l.nombre,colP,F(400,28))}));
+  const colP=W-2*M-500; const filas=(d.items||[]).map(l=>({l, lines:wrap(l.nombre+(num(d.descPct)&&esSinDesc(l)?' (sin desc.)':''),colP,F(400,28))}));
   const obsL = d.obs? wrap(d.obs,W-2*M,F(400,26)) : [];
   let H = M+150+40+ 3*86 + 30 + 60 + filas.reduce((a,f)=>a+f.lines.length*38+26,0) + extras.length*64 + (tp.pagado?50:0) + 40 + 110 + (obsL.length? obsL.length*36+40:0) + 150;
   c.width=W; c.height=H;
@@ -1929,6 +1935,7 @@ const A = {
   editPedido: el => { const p=S.pedidos[el.dataset.id]; if(p) openSheet(p.canal==='Mayorista'?'pedMay':'pedido', clone(p)); },
   abrirPedido: el => { const p=S.pedidos[el.dataset.id]; if(p) openSheet(p.canal==='Mayorista'?'pedMay':'pedido', clone(p)); },
   dupPedido: () => { const d=clone(SH.draft); delete d.id; d.pagos=[]; d.estado='pendiente'; d.entrega=today(); delete d.origen; if(d.canal==='Mayorista'){ d.remito=''; d.factura=''; } openSheet(d.canal==='Mayorista'?'pedMay':'pedido', d); toast('Copia lista para editar'); },
+  tglSinDesc: el => { const l=SH.draft.items[+el.dataset.i]; if(!l) return; l.sinDesc = !esSinDesc(l); renderSheet(); },
   addItem: el => { const p=prodById(el.dataset.pid); if(!p) return; const it=SH.draft.items; const ex=it.find(l=>l.pid===p.id); const c=partirCant(SH.q).cant; if(ex) ex.cant=num(ex.cant)+c; else it.push({pid:p.id, nombre:p.nombre, cant:c, precio:(SH.draft.canal==='Mayorista' && p.precioMay) ? p.precioMay : (p.precio||0)}); SH.q=''; SH.sel=0; renderSheet(); const q=document.getElementById('itq'); if(q) q.focus(); },
   addFree: () => { const pc=partirCant(SH.q); SH.draft.items.push({pid:'', nombre:pc.q.trim(), cant:pc.cant, precio:0}); SH.q=''; SH.sel=0; renderSheet(); const q=document.getElementById('itq'); if(q) q.focus(); },
   rmItem: el => { SH.draft.items.splice(+el.dataset.i,1); renderSheet(); },
