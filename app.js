@@ -120,24 +120,28 @@ async function sembrarCC(){
 }
 // Precios de Navidad 2026 (lista "Especiales Fiestas"): se cargan solos una vez en la lista minorista cuando entra una dueña
 const NAVIDAD_26 = [
-  ['Pan dulce','Pan dulce de chocolate 100 g',7000],['Pan dulce','Pan dulce de chocolate 250 g',15000],['Pan dulce','Pan dulce de chocolate 500 g',24000],['Pan dulce','Pan dulce de chocolate 1 kg',39800],
-  ['Pan dulce','Pan dulce frutos secos premium 100 g',8000],['Pan dulce','Pan dulce frutos secos premium 250 g',18000],['Pan dulce','Pan dulce frutos secos premium 500 g',27000],['Pan dulce','Pan dulce frutos secos premium 1 kg',42000],
-  ['Confituras','Almendras con choco 100 g',8100],['Confituras','Cereal con choco 100 g',5300],['Confituras','Maní con choco 100 g',4900],['Confituras','Garrapiñada de maní 100 g',4300],['Confituras','Garrapiñada de almendras 100 g',7500],
+  ['Pan dulce','PD CHIPS CHOCO 100 GRS /NV',7000],['Pan dulce','PD CHIPS CHOCO 250 GRS /NV',15000],['Pan dulce','PD CHIPS CHOCO 500 GRS /NV',24000],['Pan dulce','PD CHIPS CHOCO 1 KG /NV',39800],
+  ['Pan dulce','PD FRUTOS SECOS 100 GRS /NV',8000],['Pan dulce','PD FRUTOS SECOS 250 GRS /NV',18000],['Pan dulce','PD FRUTOS SECOS 500 GRS /NV',27000],['Pan dulce','PD FRUTOS SECOS 1 KG /NV',42000],
+  ['Confituras','ALMENDRAS CON CHOCO 100GR /NV',8100],['Confituras','CEREAL CON CHOCO 100GR /NV',5300],['Confituras','MANI CON CHOCO 100GR /NV',4900],['Confituras','GARRAPIÑADA MANI 100GR /NV',4300],['Confituras','GARRAPIÑADA ALMENDRA 100GR /NV',7500],
+  ['Budines','BUDIN MARMOLADO (VAINILLA Y CHOCO) GRANDE',11000],['Budines','BUDIN CHOCO GRANDE',11000],['Budines','BUDIN CARROT GRANDE',12000],['Budines','BUDIN LIMÓN GRANDE',11000],
   ['Cookies navideñas','Cookie navideña glasé x1',3900],['Cookies navideñas','Box cookies navideñas glasé x3',12500],
-  ['Budines','Budín marmolado (vainilla y choco)',11000],['Budines','Budín choco',11000],['Budines','Budín carrot',12000],['Budines','Budín limón',11000],
   ['Mesa dulce navideña','Brownie húmedo forma de pinito x8',12000],['Mesa dulce navideña','Alfajor de almendras forma de estrella x12',20000],['Mesa dulce navideña','Nueces rellenas con dulce de leche bañadas en chocolate x12',12000],
   ['Piononos','Pionono grande',24000],['Piononos','Pionono chico',12000],
-  ['Bolsas y cajas','Bolsa Tatan',1500],['Bolsas y cajas','Caja pan dulce',1800],['Bolsas y cajas','Caja grande',2700]
+  ['Bolsas y cajas','BOLSA TATAN',2100],['Bolsas y cajas','CAJA DE PD',1800],['Bolsas y cajas','Caja grande',2700]
 ];
+const kNom = x => norm(x).replace(/\s+/g,' ').trim();
 let navSeedHecho = false;
 async function sembrarNavidad(){
-  if(navSeedHecho || SECTOR!=='todo' || !loaded.has('config') || !S.negocio || neg().navidad26) return; navSeedHecho = true;
-  const items = clone(catalogo()); let nuevos=0, cambiados=0;
-  NAVIDAD_26.forEach(([cat,nombre,precio]) => { const ex = items.find(p=>norm(p.nombre).trim()===norm(nombre).trim());
-    if(ex){ if(num(ex.precio)!==precio){ ex.precio=precio; cambiados++; } } else { items.push({id:'nav'+hashTxt(norm(nombre)), nombre, cat, precio, recetaId:''}); nuevos++; } });
-  if(nuevos||cambiados) await saveDoc('catalogo', {items});
-  await saveDoc('negocio', Object.assign({}, S.negocio, {navidad26:true}));
-  if(nuevos||cambiados) toast('Lista de Navidad cargada: '+nuevos+' productos nuevos'+(cambiados?' y '+cambiados+' precios actualizados':''));
+  if(navSeedHecho || SECTOR!=='todo' || !loaded.has('config') || !S.negocio || neg().navidad26b) return; navSeedHecho = true;
+  const quedan = new Set(NAVIDAD_26.map(x=>kNom(x[1])));
+  // Saca los que cargó la versión anterior con otros nombres (ids "nav…"), para que no queden duplicados
+  let items = clone(catalogo()).filter(p=>!(String(p.id||'').startsWith('nav') && !quedan.has(kNom(p.nombre))));
+  let nuevos=0, cambiados=0;
+  NAVIDAD_26.forEach(([cat,nombre,precio]) => { const ex = items.find(p=>kNom(p.nombre)===kNom(nombre));
+    if(ex){ if(num(ex.precio)!==precio){ ex.precio=precio; cambiados++; } } else { items.push({id:'nav'+hashTxt(kNom(nombre)), nombre, cat, precio, recetaId:''}); nuevos++; } });
+  await saveDoc('catalogo', {items});
+  await saveDoc('negocio', Object.assign({}, S.negocio, {navidad26b:true}));
+  toast('Lista de Navidad cargada: '+nuevos+' productos nuevos'+(cambiados?' y '+cambiados+' precios actualizados':''));
 }
 async function cargar(col){
   const f = fuentes()[col];
