@@ -120,27 +120,27 @@ async function sembrarCC(){
 }
 // Precios de Navidad 2026 (lista "Especiales Fiestas"): se cargan solos una vez en la lista minorista cuando entra una dueña
 const NAVIDAD_26 = [
-  ['Pan dulce','PD CHIPS CHOCO 100 GRS /NV',7000],['Pan dulce','PD CHIPS CHOCO 250 GRS /NV',15000],['Pan dulce','PD CHIPS CHOCO 500 GRS /NV',24000],['Pan dulce','PD CHIPS CHOCO 1 KG /NV',39800],
-  ['Pan dulce','PD FRUTOS SECOS 100 GRS /NV',8000],['Pan dulce','PD FRUTOS SECOS 250 GRS /NV',18000],['Pan dulce','PD FRUTOS SECOS 500 GRS /NV',27000],['Pan dulce','PD FRUTOS SECOS 1 KG /NV',42000],
-  ['Confituras','ALMENDRAS CON CHOCO 100GR /NV',8100],['Confituras','CEREAL CON CHOCO 100GR /NV',5300],['Confituras','MANI CON CHOCO 100GR /NV',4900],['Confituras','GARRAPIÑADA MANI 100GR /NV',4300],['Confituras','GARRAPIÑADA ALMENDRA 100GR /NV',7500],
+  ['Pan dulce','PD CHIPS CHOCO 100 GRS',7000],['Pan dulce','PD CHIPS CHOCO 250 GRS',15000],['Pan dulce','PD CHIPS CHOCO 500 GRS',24000],['Pan dulce','PD CHIPS CHOCO 1 KG',39800],
+  ['Pan dulce','PD FRUTOS SECOS 100 GRS',8000],['Pan dulce','PD FRUTOS SECOS 250 GRS',18000],['Pan dulce','PD FRUTOS SECOS 500 GRS',27000],['Pan dulce','PD FRUTOS SECOS 1 KG',42000],
+  ['Confituras','ALMENDRAS CON CHOCO 100GR',8100],['Confituras','CEREAL CON CHOCO 100GR',5300],['Confituras','MANI CON CHOCO 100GR',4900],['Confituras','GARRAPIÑADA MANI 100GR',4300],['Confituras','GARRAPIÑADA ALMENDRA 100GR',7500],
   ['Budines','BUDIN MARMOLADO (VAINILLA Y CHOCO) GRANDE',11000],['Budines','BUDIN CHOCO GRANDE',11000],['Budines','BUDIN CARROT GRANDE',12000],['Budines','BUDIN LIMÓN GRANDE',11000],
   ['Cookies navideñas','Cookie navideña glasé x1',3900],['Cookies navideñas','Box cookies navideñas glasé x3',12500],
   ['Mesa dulce navideña','Brownie húmedo forma de pinito x8',12000],['Mesa dulce navideña','Alfajor de almendras forma de estrella x12',20000],['Mesa dulce navideña','Nueces rellenas con dulce de leche bañadas en chocolate x12',12000],
   ['Piononos','Pionono grande',24000],['Piononos','Pionono chico',12000],
   ['Bolsas y cajas','BOLSA TATAN',2100],['Bolsas y cajas','CAJA DE PD',1800],['Bolsas y cajas','Caja grande',2700]
 ];
-const kNom = x => norm(x).replace(/\s+/g,' ').trim();
+const kNom = x => norm(x).replace(/\s*\/\s*nv\s*$/,'').replace(/\s+/g,' ').trim();
 let navSeedHecho = false;
 async function sembrarNavidad(){
-  if(navSeedHecho || SECTOR!=='todo' || !loaded.has('config') || !S.negocio || neg().navidad26b) return; navSeedHecho = true;
+  if(navSeedHecho || SECTOR!=='todo' || !loaded.has('config') || !S.negocio || neg().navidad26c) return; navSeedHecho = true;
   const quedan = new Set(NAVIDAD_26.map(x=>kNom(x[1])));
   // Saca los que cargó la versión anterior con otros nombres (ids "nav…"), para que no queden duplicados
   let items = clone(catalogo()).filter(p=>!(String(p.id||'').startsWith('nav') && !quedan.has(kNom(p.nombre))));
   let nuevos=0, cambiados=0;
   NAVIDAD_26.forEach(([cat,nombre,precio]) => { const ex = items.find(p=>kNom(p.nombre)===kNom(nombre));
-    if(ex){ if(num(ex.precio)!==precio){ ex.precio=precio; cambiados++; } } else { items.push({id:'nav'+hashTxt(kNom(nombre)), nombre, cat, precio, recetaId:''}); nuevos++; } });
+    if(ex){ if(num(ex.precio)!==precio){ ex.precio=precio; cambiados++; } if(String(ex.id||'').startsWith('nav')) ex.nombre=nombre; } else { items.push({id:'nav'+hashTxt(kNom(nombre)), nombre, cat, precio, recetaId:''}); nuevos++; } });
   await saveDoc('catalogo', {items});
-  await saveDoc('negocio', Object.assign({}, S.negocio, {navidad26b:true}));
+  await saveDoc('negocio', Object.assign({}, S.negocio, {navidad26c:true}));
   toast('Lista de Navidad cargada: '+nuevos+' productos nuevos'+(cambiados?' y '+cambiados+' precios actualizados':''));
 }
 async function cargar(col){
