@@ -2059,6 +2059,24 @@ document.addEventListener('keydown', ev => { if(ev.key==='Escape' && SH) closeSh
   if(SH && ev.target.id==='itq' && (ev.key==='ArrowDown'||ev.key==='ArrowUp')){ const n=document.querySelectorAll('#itq-res .results button').length; if(n){ ev.preventDefault(); SH.sel = ((SH.sel||0) + (ev.key==='ArrowDown'?1:-1) + n) % n; pintarResultados(); const on=document.querySelector('#itq-res .results button.on'); if(on) on.scrollIntoView({block:'nearest'}); } return; }
   if(ev.key==='Enter' && ev.target.dataset && ev.target.dataset.sq){ const b=document.querySelector('.results button.on') || document.querySelector('.results button'); if(b){ ev.preventDefault(); b.click(); } } });
 
+/* Actualización automática: GitHub Pages guarda la página hasta 10 minutos; esto busca si hay una versión nueva y recarga */
+(function(){
+  const ver = (document.querySelector('script[src*="app.js?v="]')||{}).src || '';
+  const actual = (ver.match(/v=([0-9a-z]+)/)||[])[1]; if(!actual) return;
+  let avisado=false;
+  async function chequear(){
+    try{ const r = await fetch('index.html?chk='+Date.now(), {cache:'no-store'}); if(!r.ok) return; const t = await r.text();
+      const nueva = (t.match(/app\.js\?v=([0-9a-z]+)/)||[])[1]; if(!nueva || nueva===actual) return;
+      let ya=''; try{ ya=sessionStorage.getItem('tatan-upd')||''; }catch(e){}
+      if(!SH && ya!==nueva){ try{ sessionStorage.setItem('tatan-upd', nueva); }catch(e){} location.reload(); return; }
+      if(!avisado){ avisado=true; const b=document.createElement('button'); b.className='btn pri'; b.textContent='Hay una versión nueva · tocá para actualizar';
+        b.style.cssText='position:fixed;left:50%;transform:translateX(-50%);top:10px;z-index:80;box-shadow:0 4px 16px rgba(0,0,0,.2)'; b.onclick=()=>location.reload(); document.body.appendChild(b); }
+    }catch(e){}
+  }
+  setTimeout(chequear, 4000); setInterval(chequear, 3*60*1000);
+  document.addEventListener('visibilitychange', ()=>{ if(document.visibilityState==='visible') chequear(); });
+})();
+
 route();
 boot();
 })();
