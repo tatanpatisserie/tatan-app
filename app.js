@@ -118,6 +118,27 @@ async function sembrarCC(){
   if(nuevos.length && !(await saveMany('clientes', nuevos))) { ccSeedHecho=false; return; }
   await saveDoc('negocio', Object.assign({}, S.negocio, {ccSeed1:true}));
 }
+// Precios de Navidad 2026 (lista "Especiales Fiestas"): se cargan solos una vez en la lista minorista cuando entra una dueña
+const NAVIDAD_26 = [
+  ['Pan dulce','Pan dulce de chocolate 100 g',7000],['Pan dulce','Pan dulce de chocolate 250 g',15000],['Pan dulce','Pan dulce de chocolate 500 g',24000],['Pan dulce','Pan dulce de chocolate 1 kg',39800],
+  ['Pan dulce','Pan dulce frutos secos premium 100 g',8000],['Pan dulce','Pan dulce frutos secos premium 250 g',18000],['Pan dulce','Pan dulce frutos secos premium 500 g',27000],['Pan dulce','Pan dulce frutos secos premium 1 kg',42000],
+  ['Confituras','Almendras con choco 100 g',8100],['Confituras','Cereal con choco 100 g',5300],['Confituras','Maní con choco 100 g',4900],['Confituras','Garrapiñada de maní 100 g',4300],['Confituras','Garrapiñada de almendras 100 g',7500],
+  ['Cookies navideñas','Cookie navideña glasé x1',3900],['Cookies navideñas','Box cookies navideñas glasé x3',12500],
+  ['Budines','Budín marmolado (vainilla y choco)',11000],['Budines','Budín choco',11000],['Budines','Budín carrot',12000],['Budines','Budín limón',11000],
+  ['Mesa dulce navideña','Brownie húmedo forma de pinito x8',12000],['Mesa dulce navideña','Alfajor de almendras forma de estrella x12',20000],['Mesa dulce navideña','Nueces rellenas con dulce de leche bañadas en chocolate x12',12000],
+  ['Piononos','Pionono grande',24000],['Piononos','Pionono chico',12000],
+  ['Bolsas y cajas','Bolsa Tatan',1500],['Bolsas y cajas','Caja pan dulce',1800],['Bolsas y cajas','Caja grande',2700]
+];
+let navSeedHecho = false;
+async function sembrarNavidad(){
+  if(navSeedHecho || SECTOR!=='todo' || !loaded.has('config') || !S.negocio || neg().navidad26) return; navSeedHecho = true;
+  const items = clone(catalogo()); let nuevos=0, cambiados=0;
+  NAVIDAD_26.forEach(([cat,nombre,precio]) => { const ex = items.find(p=>norm(p.nombre).trim()===norm(nombre).trim());
+    if(ex){ if(num(ex.precio)!==precio){ ex.precio=precio; cambiados++; } } else { items.push({id:'nav'+hashTxt(norm(nombre)), nombre, cat, precio, recetaId:''}); nuevos++; } });
+  if(nuevos||cambiados) await saveDoc('catalogo', {items});
+  await saveDoc('negocio', Object.assign({}, S.negocio, {navidad26:true}));
+  if(nuevos||cambiados) toast('Lista de Navidad cargada: '+nuevos+' productos nuevos'+(cambiados?' y '+cambiados+' precios actualizados':''));
+}
 async function cargar(col){
   const f = fuentes()[col];
   let res;
@@ -126,7 +147,7 @@ async function cargar(col){
     while(true){ const r = await sb.from(col).select('id,data').order('id').range(desde, desde+999); if(r.error){ res=r; break; } all.push(...(r.data||[])); if(!r.data || r.data.length<1000) break; desde+=1000; } }
   if(res.error){ console.warn(col, res.error); mode = navigator.onLine ? mode : 'offline'; }
   else { aplicarFilas(col, res.data||[]); loaded.add(col); }
-  render(); sembrarCC();
+  render(); sembrarCC(); sembrarNavidad();
 }
 function aplicarCambio(col, pl){
   if(col==='config'){ return recargarPronto(col); }
