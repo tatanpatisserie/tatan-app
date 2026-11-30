@@ -308,6 +308,11 @@ function descLabel(d){ const pc=num(d.descPct); if(!pc) return 'Descuento'; cons
   const esPD = l => /^pd |pan dulce/.test(norm(l.nombre||'')) || ((prodById(l.pid)||{}).cat==='Pan dulce');
   const que = con.length && con.every(esPD) ? 'pan dulce' : con.length===1 ? con[0].nombre : 'productos con descuento';
   return 'Descuento '+pc+'% sobre '+que+' ('+$(base)+')'; }
+// Para lo que se le manda al cliente: se marcan los productos CON descuento (no los que no tienen)
+const descParcial = d => num(d.descPct) && (d.items||[]).some(l=>esSinDesc(l)) && (d.items||[]).some(l=>!esSinDesc(l));
+const marcaDesc = (d,l) => descParcial(d) && !esSinDesc(l) ? ' ('+num(d.descPct)+'% desc.)' : '';
+function descLabelCli(d){ const pc=num(d.descPct); if(!pc) return 'Descuento'; if(!descParcial(d)) return 'Descuento '+pc+'%';
+  return 'Descuento '+pc+'% en productos marcados ('+$(sum((d.items||[]).filter(l=>!esSinDesc(l)), l=>num(l.cant)*num(l.precio)))+')'; }
 function totPedido(p){
   const sub = sum(p.items||[], l=>num(l.cant)*num(l.precio));
   const baseDesc = num(p.descPct) ? sum((p.items||[]).filter(l=>!esSinDesc(l)), l=>num(l.cant)*num(l.precio)) : sub;
@@ -1090,8 +1095,8 @@ SHEETS.pedMay = function(){
 function resumenPedido(d){
   const t = totPedido(d); const n = neg();
   return [n.nombre+' · '+(d.canal==='Mayorista'?'Remito'+(d.remito?' N° '+d.remito:''):'Pedido'), d.clienteNombre?'Cliente: '+d.clienteNombre:'', d.retiraOtro&&d.retiraNombre?'Retira: '+d.retiraNombre:'', d.entrega?'Entrega: '+fdateShort(d.entrega)+(d.hora?' '+d.hora:''):'', '',
-    ...(d.items||[]).map(l=>'• '+l.cant+' × '+l.nombre+' — '+$(num(l.cant)*num(l.precio))+(num(d.descPct)&&esSinDesc(l)?' (sin desc.)':'')),
-    t.desc?descLabel(d)+': −'+$(t.desc):'', t.iva?'Subtotal: '+$(t.total):'', t.iva?'IVA '+IVA_PCT+'%: '+$(t.iva):'', t.envio?'Envío: '+$(t.envio):'', 'Total'+(d.canal==='Mayorista'?(d.iva?' con IVA':' sin IVA'):'')+': '+$(t.aCobrar), t.pagado?'Pagado: '+$(t.pagado):'', t.pagado&&t.saldo>0.5?'Saldo a abonar: '+$(t.saldo):'', d.notas?'\nNotas: '+d.notas:''].filter(x=>x!=='').join('\n').replace(/\n\n+/g,'\n\n');
+    ...(d.items||[]).map(l=>'• '+l.cant+' × '+l.nombre+' — '+$(num(l.cant)*num(l.precio))+marcaDesc(d,l)),
+    t.desc?descLabelCli(d)+': −'+$(t.desc):'', t.iva?'Subtotal: '+$(t.total):'', t.iva?'IVA '+IVA_PCT+'%: '+$(t.iva):'', t.envio?'Envío: '+$(t.envio):'', 'Total'+(d.canal==='Mayorista'?(d.iva?' con IVA':' sin IVA'):'')+': '+$(t.aCobrar), t.pagado?'Pagado: '+$(t.pagado):'', t.pagado&&t.saldo>0.5?'Saldo a abonar: '+$(t.saldo):'', d.notas?'\nNotas: '+d.notas:''].filter(x=>x!=='').join('\n').replace(/\n\n+/g,'\n\n');
 }
 SHEETS.presu = function(){
   const d = SH.draft;
@@ -1109,14 +1114,14 @@ SHEETS.presu = function(){
 function textoPresu(d){
   const n = neg(); const t = totPedido(d);
   return [n.nombre+' · Presupuesto N° '+pad(d.numero||0), d.clienteNombre?'Cliente: '+d.clienteNombre:'', d.evento?'Evento: '+d.evento+(d.invitados?' ('+d.invitados+' invitados)':''):'', d.fechaEvento?'Fecha del evento: '+fdate(d.fechaEvento):'', '',
-    ...(d.items||[]).map(l=>'• '+l.cant+' × '+l.nombre+' ('+$(l.precio)+' c/u) — '+$(num(l.cant)*num(l.precio))+(num(d.descPct)&&esSinDesc(l)?' (sin desc.)':'')),
-    t.desc?descLabel(d)+': −'+$(t.desc):'', t.envio?'Envío: '+$(t.envio):'', '', 'TOTAL: '+$(t.aCobrar), t.pagado?'Seña recibida: '+$(t.pagado):'', t.pagado&&t.saldo>0.5?'Saldo: '+$(t.saldo):'', d.validoHasta?'Válido hasta el '+fdate(d.validoHasta):'', d.obs||''].filter((x,i,a)=>!(x===''&&a[i-1]==='')).join('\n');
+    ...(d.items||[]).map(l=>'• '+l.cant+' × '+l.nombre+' ('+$(l.precio)+' c/u) — '+$(num(l.cant)*num(l.precio))+marcaDesc(d,l)),
+    t.desc?descLabelCli(d)+': −'+$(t.desc):'', t.envio?'Envío: '+$(t.envio):'', '', 'TOTAL: '+$(t.aCobrar), t.pagado?'Seña recibida: '+$(t.pagado):'', t.pagado&&t.saldo>0.5?'Saldo: '+$(t.saldo):'', d.validoHasta?'Válido hasta el '+fdate(d.validoHasta):'', d.obs||''].filter((x,i,a)=>!(x===''&&a[i-1]==='')).join('\n');
 }
 SHEETS.doc = function(){
   const d = SH.draft; const n = neg(); const t = totPedido(d);
   const body = '<div class="doc"><div class="dh"><div class="dn"><img src="logo-tatan.png" alt="'+esc(n.nombre||'Tatan')+'"></div><div class="dt"><b>Presupuesto</b>N° '+pad(d.numero||0)+'<br>Emitido '+fdate(d.emision)+'</div></div>'+
     '<div class="meta"><div><span>Cliente</span>'+esc(d.clienteNombre||'—')+'</div><div><span>Contacto</span>'+esc(d.telefono||'—')+'</div><div><span>Evento</span>'+esc(d.evento||'—')+'</div><div><span>Fecha del evento</span>'+fdate(d.fechaEvento)+'</div><div><span>Invitados</span>'+esc(d.invitados||'—')+'</div><div><span>Válido hasta</span>'+fdate(d.validoHasta)+'</div></div>'+
-    '<table><thead><tr><th>Producto</th><th class="r">Cant.</th><th class="r">Unitario</th><th class="r">Total</th></tr></thead><tbody>'+(d.items||[]).map(l=>'<tr><td>'+esc(l.nombre)+'</td><td class="r">'+esc(l.cant)+'</td><td class="r">'+$(l.precio)+'</td><td class="r">'+$(num(l.cant)*num(l.precio))+'</td></tr>').join('')+(t.desc?'<tr><td colspan="3">'+esc(descLabel(d))+'</td><td class="r">−'+$(t.desc)+'</td></tr>':'')+(t.envio?'<tr><td colspan="3">Envío</td><td class="r">'+$(t.envio)+'</td></tr>':'')+'</tbody></table>'+
+    '<table><thead><tr><th>Producto</th><th class="r">Cant.</th><th class="r">Unitario</th><th class="r">Total</th></tr></thead><tbody>'+(d.items||[]).map(l=>'<tr><td>'+esc(l.nombre+marcaDesc(d,l))+'</td><td class="r">'+esc(l.cant)+'</td><td class="r">'+$(l.precio)+'</td><td class="r">'+$(num(l.cant)*num(l.precio))+'</td></tr>').join('')+(t.desc?'<tr><td colspan="3">'+esc(descLabelCli(d))+'</td><td class="r">−'+$(t.desc)+'</td></tr>':'')+(t.envio?'<tr><td colspan="3">Envío</td><td class="r">'+$(t.envio)+'</td></tr>':'')+'</tbody></table>'+
     '<div class="tot"><span>Total</span><span>'+$(t.aCobrar)+'</span></div>'+(t.pagado?'<div class="obs" style="text-align:right;margin-top:4px">Seña recibida '+$(t.pagado)+' · Saldo '+$(t.saldo)+'</div>':'')+(d.obs?'<div class="obs">'+esc(d.obs)+'</div>':'')+
     '<div class="foot">¡Gracias por elegirnos! · '+[n.telefono,n.instagram,n.direccion].filter(Boolean).map(esc).join(' · ')+'</div></div><p class="muted" style="font-size:12.5px;margin:0">Descargalo como imagen para mandárselo al cliente.</p>';
   return { title:'Presupuesto para enviar', body, foot:'<button class="btn sm" data-act="backPresu">‹ Volver</button><span class="grow"></span><button class="btn sm" data-act="copyPresu">Copiar texto</button><button class="btn pri sm" data-act="jpgPresu">Descargar JPG</button>'+(waLink(d.telefono,'x')?'<a class="btn pri sm" target="_blank" rel="noopener" href="'+esc(waLink(d.telefono,textoPresu(d)))+'">Enviar por WhatsApp</a>':'') };
@@ -1126,7 +1131,7 @@ let LOGO_IMG = null;
 function cargarLogo(){ return LOGO_IMG ? Promise.resolve(LOGO_IMG) : new Promise(res=>{ const i=new Image(); i.onload=()=>{LOGO_IMG=i;res(i);}; i.onerror=()=>res(null); i.src='logo-tatan.png'; }); }
 async function presuJPG(d){
   const n = neg(); const tp = totPedido(d); const total = tp.aCobrar;
-  const extras = [tp.desc?[descLabel(d),'−'+$(tp.desc)]:null, tp.envio?['Envío',$(tp.envio)]:null].filter(Boolean);
+  const extras = [tp.desc?[descLabelCli(d),'−'+$(tp.desc)]:null, tp.envio?['Envío',$(tp.envio)]:null].filter(Boolean);
   try{ await Promise.all(['400 20px Nunito','700 20px Nunito','800 20px Nunito','400 20px Doughy'].map(f=>document.fonts.load(f))); }catch(e){}
   const logo = await cargarLogo();
   const W=1080, M=72, V='#703260', B='#FCEFD9', INK='#241B1F', MU='#7A6F74', LN='#E6E1DD';
@@ -1134,7 +1139,7 @@ async function presuJPG(d){
   const F=(w,sz,fam)=>(w+' '+sz+'px '+(fam||'Nunito, sans-serif'));
   const wrap=(t,maxW,font)=>{ x.font=font; const out=[]; String(t||'').split('\n').forEach(par=>{ let line=''; par.split(' ').forEach(w=>{ const tst=line?line+' '+w:w; if(x.measureText(tst).width>maxW && line){ out.push(line); line=w; } else line=tst; }); out.push(line); }); return out; };
   // Medir alto
-  const colP=W-2*M-500; const filas=(d.items||[]).map(l=>({l, lines:wrap(l.nombre+(num(d.descPct)&&esSinDesc(l)?' (sin desc.)':''),colP,F(400,28))}));
+  const colP=W-2*M-500; const filas=(d.items||[]).map(l=>({l, lines:wrap(l.nombre+marcaDesc(d,l),colP,F(400,28))}));
   const obsL = d.obs? wrap(d.obs,W-2*M,F(400,26)) : [];
   let H = M+150+40+ 3*86 + 30 + 60 + filas.reduce((a,f)=>a+f.lines.length*38+26,0) + extras.length*64 + (tp.pagado?50:0) + 40 + 110 + (obsL.length? obsL.length*36+40:0) + 150;
   c.width=W; c.height=H;
