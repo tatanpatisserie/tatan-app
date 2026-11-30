@@ -301,6 +301,13 @@ const CATS_SIN_DESC = ['Bolsas y cajas','Cookies navideñas','Confituras'];
 const RE_SIN_DESC = /^(bolsa tatan|caja de pd|caja pan dulce|caja grande)|cookie|confitura|garrapi|(almendras|cereal|mani) con choco/;
 function esSinDesc(l){ if(l.sinDesc!=null) return !!l.sinDesc; const pr = l.pid && typeof prodById==='function' ? prodById(l.pid) : null;
   if(pr && (pr.sinDesc || CATS_SIN_DESC.includes(pr.cat))) return true; return RE_SIN_DESC.test(norm(l.nombre||'').trim()); }
+// "Descuento 15% sobre pan dulce ($ 27.000)" cuando hay productos que no llevan descuento
+function descLabel(d){ const pc=num(d.descPct); if(!pc) return 'Descuento'; const its=(d.items||[]); const con=its.filter(l=>!esSinDesc(l));
+  if(con.length===its.length) return 'Descuento '+pc+'%';
+  const base = sum(con, l=>num(l.cant)*num(l.precio));
+  const esPD = l => /^pd |pan dulce/.test(norm(l.nombre||'')) || ((prodById(l.pid)||{}).cat==='Pan dulce');
+  const que = con.length && con.every(esPD) ? 'pan dulce' : con.length===1 ? con[0].nombre : 'productos con descuento';
+  return 'Descuento '+pc+'% sobre '+que+' ('+$(base)+')'; }
 function totPedido(p){
   const sub = sum(p.items||[], l=>num(l.cant)*num(l.precio));
   const baseDesc = num(p.descPct) ? sum((p.items||[]).filter(l=>!esSinDesc(l)), l=>num(l.cant)*num(l.precio)) : sub;
@@ -309,7 +316,7 @@ function totPedido(p){
   // IVA solo en mayoristas "con IVA": los precios de lista mayorista son sin IVA. No suma a lo facturado (es del fisco).
   const iva = p.iva ? Math.round(total*IVA_PCT)/100 : 0;
   const aCobrar = total + iva + envio; const pagado = sum(p.pagos||[], x=>num(x.monto));
-  return { sub, desc, total, iva, envio, aCobrar, pagado, saldo: aCobrar - pagado };
+  return { sub, desc, baseDesc, total, iva, envio, aCobrar, pagado, saldo: aCobrar - pagado };
 }
 const pedidosArr = () => Object.values(S.pedidos);
 function metricas(mes){
@@ -1033,7 +1040,7 @@ function bloquePedido(d, o){
     '<div class="stack" style="gap:6px"><span class="lb" style="margin:0">Descuento</span><div class="subtabs">'+[0,10,15,20].map(v=>'<button data-act="pedDesc" data-v="'+v+'" aria-pressed="'+(num(d.descPct)===v && !(v===0 && num(d.descuento)))+'">'+(v?v+'%':'Sin descuento')+'</button>').join('')+'</div></div>'+
     '<div class="grid2">'+(num(d.descPct)?'<div class="tile"><span class="k">Descuento '+num(d.descPct)+'%</span><span class="v num" style="font-size:18px">−'+$(t.desc)+'</span></div>':fld('descuento','Otro descuento ($)',d.descuento||'','number'))+fld('envio','Envío ($, va aparte)',d.envio||'','number')+'</div>'+
     '<div class="stack" style="gap:8px"><div class="row between"><h3>Pagos y señas</h3><div class="row"><button class="btn sm" data-act="addPago" data-tipo="sena">Seña 50%</button><button class="btn sm" data-act="addPago" data-tipo="saldo">Saldo completo</button><button class="btn sm ghost" data-act="addPago" data-tipo="otro">+ Pago</button></div></div><div class="pays">'+(pays||'<div class="muted" style="font-size:13px">Sin pagos registrados.</div>')+'</div></div>'+
-    '<div class="totals num"><div class="r"><span>Productos</span><span>'+$(t.sub)+'</span></div>'+(t.desc?'<div class="r"><span>Descuento'+(num(d.descPct)?' '+num(d.descPct)+'%':'')+'</span><span>−'+$(t.desc)+'</span></div>':'')+(t.envio?'<div class="r"><span>Envío</span><span>'+$(t.envio)+'</span></div>':'')+'<div class="r big"><span>Total a cobrar</span><span>'+$(t.aCobrar)+'</span></div><div class="r"><span>Pagado</span><span>'+$(t.pagado)+'</span></div><div class="r" style="font-weight:700;color:'+(t.saldo>0.5?'var(--bad)':'var(--ok)')+'"><span>Saldo</span><span>'+$(t.saldo)+'</span></div>'+
+    '<div class="totals num"><div class="r"><span>Productos</span><span>'+$(t.sub)+'</span></div>'+(t.desc?'<div class="r"><span>'+esc(descLabel(d))+'</span><span>−'+$(t.desc)+'</span></div>':'')+(t.envio?'<div class="r"><span>Envío</span><span>'+$(t.envio)+'</span></div>':'')+'<div class="r big"><span>Total a cobrar</span><span>'+$(t.aCobrar)+'</span></div><div class="r"><span>Pagado</span><span>'+$(t.pagado)+'</span></div><div class="r" style="font-weight:700;color:'+(t.saldo>0.5?'var(--bad)':'var(--ok)')+'"><span>Saldo</span><span>'+$(t.saldo)+'</span></div>'+
     (verPlata()?'<div class="r muted" style="font-size:12.5px;border-top:1px dashed var(--line);padding-top:6px;margin-top:3px"><span>Costo estimado · ganancia del pedido</span><span>'+$(costo)+' · '+$(t.total-costo)+'</span></div>':'')+(o.extraTot||'')+'</div>'+
     '<label class="lb">'+o.notasLbl+'<textarea class="f" id="d-'+o.notas+'" data-d="'+o.notas+'">'+esc(d[o.notas]||'')+'</textarea></label>';
 }
@@ -1084,7 +1091,7 @@ function resumenPedido(d){
   const t = totPedido(d); const n = neg();
   return [n.nombre+' · '+(d.canal==='Mayorista'?'Remito'+(d.remito?' N° '+d.remito:''):'Pedido'), d.clienteNombre?'Cliente: '+d.clienteNombre:'', d.retiraOtro&&d.retiraNombre?'Retira: '+d.retiraNombre:'', d.entrega?'Entrega: '+fdateShort(d.entrega)+(d.hora?' '+d.hora:''):'', '',
     ...(d.items||[]).map(l=>'• '+l.cant+' × '+l.nombre+' — '+$(num(l.cant)*num(l.precio))+(num(d.descPct)&&esSinDesc(l)?' (sin desc.)':'')),
-    t.desc?'Descuento'+(num(d.descPct)?' '+num(d.descPct)+'%':'')+': −'+$(t.desc):'', t.iva?'Subtotal: '+$(t.total):'', t.iva?'IVA '+IVA_PCT+'%: '+$(t.iva):'', t.envio?'Envío: '+$(t.envio):'', 'Total'+(d.canal==='Mayorista'?(d.iva?' con IVA':' sin IVA'):'')+': '+$(t.aCobrar), t.pagado?'Pagado: '+$(t.pagado):'', t.pagado&&t.saldo>0.5?'Saldo a abonar: '+$(t.saldo):'', d.notas?'\nNotas: '+d.notas:''].filter(x=>x!=='').join('\n').replace(/\n\n+/g,'\n\n');
+    t.desc?descLabel(d)+': −'+$(t.desc):'', t.iva?'Subtotal: '+$(t.total):'', t.iva?'IVA '+IVA_PCT+'%: '+$(t.iva):'', t.envio?'Envío: '+$(t.envio):'', 'Total'+(d.canal==='Mayorista'?(d.iva?' con IVA':' sin IVA'):'')+': '+$(t.aCobrar), t.pagado?'Pagado: '+$(t.pagado):'', t.pagado&&t.saldo>0.5?'Saldo a abonar: '+$(t.saldo):'', d.notas?'\nNotas: '+d.notas:''].filter(x=>x!=='').join('\n').replace(/\n\n+/g,'\n\n');
 }
 SHEETS.presu = function(){
   const d = SH.draft;
@@ -1103,13 +1110,13 @@ function textoPresu(d){
   const n = neg(); const t = totPedido(d);
   return [n.nombre+' · Presupuesto N° '+pad(d.numero||0), d.clienteNombre?'Cliente: '+d.clienteNombre:'', d.evento?'Evento: '+d.evento+(d.invitados?' ('+d.invitados+' invitados)':''):'', d.fechaEvento?'Fecha del evento: '+fdate(d.fechaEvento):'', '',
     ...(d.items||[]).map(l=>'• '+l.cant+' × '+l.nombre+' ('+$(l.precio)+' c/u) — '+$(num(l.cant)*num(l.precio))+(num(d.descPct)&&esSinDesc(l)?' (sin desc.)':'')),
-    t.desc?'Descuento'+(num(d.descPct)?' '+num(d.descPct)+'%':'')+': −'+$(t.desc):'', t.envio?'Envío: '+$(t.envio):'', '', 'TOTAL: '+$(t.aCobrar), t.pagado?'Seña recibida: '+$(t.pagado):'', t.pagado&&t.saldo>0.5?'Saldo: '+$(t.saldo):'', d.validoHasta?'Válido hasta el '+fdate(d.validoHasta):'', d.obs||''].filter((x,i,a)=>!(x===''&&a[i-1]==='')).join('\n');
+    t.desc?descLabel(d)+': −'+$(t.desc):'', t.envio?'Envío: '+$(t.envio):'', '', 'TOTAL: '+$(t.aCobrar), t.pagado?'Seña recibida: '+$(t.pagado):'', t.pagado&&t.saldo>0.5?'Saldo: '+$(t.saldo):'', d.validoHasta?'Válido hasta el '+fdate(d.validoHasta):'', d.obs||''].filter((x,i,a)=>!(x===''&&a[i-1]==='')).join('\n');
 }
 SHEETS.doc = function(){
   const d = SH.draft; const n = neg(); const t = totPedido(d);
   const body = '<div class="doc"><div class="dh"><div class="dn"><img src="logo-tatan.png" alt="'+esc(n.nombre||'Tatan')+'"></div><div class="dt"><b>Presupuesto</b>N° '+pad(d.numero||0)+'<br>Emitido '+fdate(d.emision)+'</div></div>'+
     '<div class="meta"><div><span>Cliente</span>'+esc(d.clienteNombre||'—')+'</div><div><span>Contacto</span>'+esc(d.telefono||'—')+'</div><div><span>Evento</span>'+esc(d.evento||'—')+'</div><div><span>Fecha del evento</span>'+fdate(d.fechaEvento)+'</div><div><span>Invitados</span>'+esc(d.invitados||'—')+'</div><div><span>Válido hasta</span>'+fdate(d.validoHasta)+'</div></div>'+
-    '<table><thead><tr><th>Producto</th><th class="r">Cant.</th><th class="r">Unitario</th><th class="r">Total</th></tr></thead><tbody>'+(d.items||[]).map(l=>'<tr><td>'+esc(l.nombre)+'</td><td class="r">'+esc(l.cant)+'</td><td class="r">'+$(l.precio)+'</td><td class="r">'+$(num(l.cant)*num(l.precio))+'</td></tr>').join('')+(t.desc?'<tr><td colspan="3">Descuento'+(num(d.descPct)?' '+num(d.descPct)+'%':'')+'</td><td class="r">−'+$(t.desc)+'</td></tr>':'')+(t.envio?'<tr><td colspan="3">Envío</td><td class="r">'+$(t.envio)+'</td></tr>':'')+'</tbody></table>'+
+    '<table><thead><tr><th>Producto</th><th class="r">Cant.</th><th class="r">Unitario</th><th class="r">Total</th></tr></thead><tbody>'+(d.items||[]).map(l=>'<tr><td>'+esc(l.nombre)+'</td><td class="r">'+esc(l.cant)+'</td><td class="r">'+$(l.precio)+'</td><td class="r">'+$(num(l.cant)*num(l.precio))+'</td></tr>').join('')+(t.desc?'<tr><td colspan="3">'+esc(descLabel(d))+'</td><td class="r">−'+$(t.desc)+'</td></tr>':'')+(t.envio?'<tr><td colspan="3">Envío</td><td class="r">'+$(t.envio)+'</td></tr>':'')+'</tbody></table>'+
     '<div class="tot"><span>Total</span><span>'+$(t.aCobrar)+'</span></div>'+(t.pagado?'<div class="obs" style="text-align:right;margin-top:4px">Seña recibida '+$(t.pagado)+' · Saldo '+$(t.saldo)+'</div>':'')+(d.obs?'<div class="obs">'+esc(d.obs)+'</div>':'')+
     '<div class="foot">¡Gracias por elegirnos! · '+[n.telefono,n.instagram,n.direccion].filter(Boolean).map(esc).join(' · ')+'</div></div><p class="muted" style="font-size:12.5px;margin:0">Descargalo como imagen para mandárselo al cliente.</p>';
   return { title:'Presupuesto para enviar', body, foot:'<button class="btn sm" data-act="backPresu">‹ Volver</button><span class="grow"></span><button class="btn sm" data-act="copyPresu">Copiar texto</button><button class="btn pri sm" data-act="jpgPresu">Descargar JPG</button>'+(waLink(d.telefono,'x')?'<a class="btn pri sm" target="_blank" rel="noopener" href="'+esc(waLink(d.telefono,textoPresu(d)))+'">Enviar por WhatsApp</a>':'') };
@@ -1119,7 +1126,7 @@ let LOGO_IMG = null;
 function cargarLogo(){ return LOGO_IMG ? Promise.resolve(LOGO_IMG) : new Promise(res=>{ const i=new Image(); i.onload=()=>{LOGO_IMG=i;res(i);}; i.onerror=()=>res(null); i.src='logo-tatan.png'; }); }
 async function presuJPG(d){
   const n = neg(); const tp = totPedido(d); const total = tp.aCobrar;
-  const extras = [tp.desc?['Descuento'+(num(d.descPct)?' '+num(d.descPct)+'%':''),'−'+$(tp.desc)]:null, tp.envio?['Envío',$(tp.envio)]:null].filter(Boolean);
+  const extras = [tp.desc?[descLabel(d),'−'+$(tp.desc)]:null, tp.envio?['Envío',$(tp.envio)]:null].filter(Boolean);
   try{ await Promise.all(['400 20px Nunito','700 20px Nunito','800 20px Nunito','400 20px Doughy'].map(f=>document.fonts.load(f))); }catch(e){}
   const logo = await cargarLogo();
   const W=1080, M=72, V='#703260', B='#FCEFD9', INK='#241B1F', MU='#7A6F74', LN='#E6E1DD';
