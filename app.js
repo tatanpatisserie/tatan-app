@@ -39,6 +39,7 @@ const icon = {
   gear:'<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/>',
   search:'<circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/>',
   chev:'<path d="M9 6l6 6-6 6"/>',
+  truck:'<path d="M2 6h12v10H2zM14 10h4l4 3v3h-8z"/><circle cx="7" cy="18" r="2"/><circle cx="17.5" cy="18" r="2"/>',
   chart:'<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>'
 };
 const svg = (k, cls) => '<svg viewBox="0 0 24 24" aria-hidden="true"'+(cls?' class="'+cls+'"':'')+'>'+icon[k]+'</svg>';
@@ -48,7 +49,7 @@ const COLS = ['pedidos','presupuestos','gastos','clientes','recetas','insumos','
 const S = { pedidos:{}, presupuestos:{}, gastos:{}, clientes:{}, recetas:{}, insumos:{}, stockpt:{}, produccion:{}, proveedores:{}, movprov:{}, empleados:{}, horas:{}, novedades:{}, negocio:{}, catalogo:{items:[]} };
 let SECTOR = 'todo'; let PERFIL = null; let sb = null;
 const SECTORES = {todo:'Dueñas y administración', local:'Local', cocina:'Cocina'};
-const NEG_DEF = { nombre:'Tatan', subtitulo:'Pâtisserie', telefono:'', instagram:'', direccion:'', costoHora:5500, multiplicador:3, costoDefault:35, validez:15, obsPresupuesto:'Presupuesto válido por 15 días.', proxPresupuesto:1 };
+const NEG_DEF = { nombre:'Tatan', subtitulo:'Pâtisserie', telefono:'', instagram:'', direccion:'', costoHora:5500, multiplicador:3, costoDefault:35, validez:15, obsPresupuesto:'Presupuesto válido por 15 días.', proxPresupuesto:1, envioClave:'' };
 const neg = () => Object.assign({}, NEG_DEF, S.negocio||{});
 let mode = 'loading', readOnly = false;
 let USER_ID = '', USER_EMAIL = '', EQUIPO = null;
@@ -356,14 +357,14 @@ function saldoCliente(cid){ return sum(pedidosArr().filter(p=>p.clienteId===cid 
 
 /* ---------- estado de UI ---------- */
 const U = { view:'inicio', mes: today().slice(0,7), fPed:'activos', fCanal:'', q:'', costosTab:'recetas', fCat:'', qCat:'', qIns:'', fInsCat:'' };
-const VIEWS = ['estadisticas','semana','empleados','proveedores','equipo','historial','inicio','pedidos','presupuestos','produccion','stockpt','costos','mas','gastos','clientes','catalogo','stock','ajustes','cuentas'];
+const VIEWS = ['estadisticas','semana','empleados','proveedores','equipo','historial','inicio','pedidos','presupuestos','produccion','stockpt','costos','mas','gastos','clientes','catalogo','stock','ajustes','cuentas','envios'];
 const TABSETS = {
   todo:[['inicio','Inicio','home'],['pedidos','Pedidos','bag'],['produccion','Producción','whisk'],['presupuestos','Presupuestos','doc'],['mas','Más','dots']],
   local:[['pedidos','Pedidos','bag'],['presupuestos','Presupuestos','doc'],['stockpt','Stock','box'],['produccion','Producción','whisk'],['mas','Más','dots']],
   cocina:[['semana','Semana','bag'],['produccion','Producción','whisk'],['stockpt','Stock','box'],['stock','Mercadería','tag']]
 };
-const ALLOWED = { todo: VIEWS, local:['semana','pedidos','presupuestos','stockpt','produccion','mas','clientes','cuentas','catalogo','estadisticas'], cocina:['semana','produccion','stockpt','stock'] };
-const SUBOF = {estadisticas:'mas',semana:'produccion',empleados:'mas',proveedores:'mas',equipo:'mas',historial:'mas',gastos:'mas',clientes:'mas',cuentas:'mas',catalogo:'mas',stock:'mas',ajustes:'mas',costos:'mas'};
+const ALLOWED = { todo: VIEWS, local:['semana','pedidos','presupuestos','stockpt','produccion','mas','clientes','cuentas','catalogo','estadisticas','envios'], cocina:['semana','produccion','stockpt','stock'] };
+const SUBOF = {estadisticas:'mas',semana:'produccion',empleados:'mas',proveedores:'mas',equipo:'mas',historial:'mas',gastos:'mas',clientes:'mas',cuentas:'mas',catalogo:'mas',stock:'mas',ajustes:'mas',costos:'mas',envios:'mas'};
 const verPlata = () => SECTOR==='todo';
 function route(){ const h = (location.hash||'').slice(1); const ok = ALLOWED[SECTOR]||VIEWS; U.view = (VIEWS.includes(h) && ok.includes(h)) ? h : TABSETS[SECTOR][0][0]; if(U.view==='historial') HIST=null; render(); window.scrollTo(0,0); }
 window.addEventListener('hashchange', route);
@@ -653,6 +654,7 @@ R.mas = function(){
   const m = metricas(U.mes);
   if(SECTOR==='local') return `<div class="stack"><h1>Más</h1><div class="list morelist">
     <button class="item" data-act="verCuentas"><span class="ic">${svg('cash')}</span><div class="main"><span class="t">Cuentas corrientes</span><span class="s">Quién debe y cobrar en el momento</span></div></button>
+    ${it('envios','truck','Calcular envío','Kilómetros desde el local y cuánto cobrar')}
     ${it('clientes','users','Clientes',Object.keys(S.clientes).length+' clientes · base de datos y contacto')}
     ${it('estadisticas','chart','Pedidos por canal','Qué porcentaje entra por local, WhatsApp y cuenta corriente')}
     ${it('catalogo','tag','Listas de precios','Minorista y mayorista, por separado')}
@@ -664,6 +666,7 @@ R.mas = function(){
     ${it('proveedores','box','Proveedores','Facturas, remitos, pagos y cuenta corriente · deuda '+$(deudaTotal()))}
     ${it('gastos','receipt','Gastos','Fijos y variables · '+esc(mesLabel(U.mes))+': '+$(m.fijos+m.variables))}
     ${it('estadisticas','chart','Estadísticas de ventas','Mes a mes por canal: local, WhatsApp, cuenta corriente, mayoristas')}
+    ${it('envios','truck','Calcular envío','Kilómetros desde el local y cuánto cobrar')}
     ${it('clientes','users','Clientes',Object.keys(S.clientes).length+' clientes · base de datos y contacto')}
     ${it('cuentas','cash','Cuentas corrientes','Quién debe y cobrar en el momento')}
     ${it('catalogo','tag','Listas de precios','Minorista y mayorista, por separado')}
@@ -878,6 +881,9 @@ R.ajustes = function(){
       <div class="grid2">${f('costoHora','Costo de la hora de trabajo ($)','number')}${f('multiplicador','Multiplicador para precio sugerido','number')}</div>
       ${f('costoDefault','Costo estimado para productos sin receta (% del precio)','number')}
       <p class="muted" style="margin:0;font-size:13px">La hora de trabajo se suma a cada receta según los minutos que lleva. Con multiplicador 3, un producto que cuesta $1.000 se sugiere a $3.000.</p></div>
+    <div class="card stack"><h3>Calculadora de envíos</h3>
+      ${f('envioClave','Clave de la calculadora','password','autocomplete="new-password"')}
+      <p class="muted" style="margin:0;font-size:13px">Es la misma que cargaste en el proyecto de Google, en la propiedad CLAVE. Se escribe una sola vez: el local la usa sin tener que saberla y la cocina no la recibe.</p></div>
     <div class="card stack"><h3>Presupuestos</h3>
       <div class="grid2">${f('validez','Validez (días)','number')}${f('proxPresupuesto','Próximo número','number')}</div>
       <label class="lb">Observaciones por defecto<textarea class="f" id="aj-obs" data-neg="obsPresupuesto">${esc(n.obsPresupuesto)}</textarea></label></div>
@@ -885,6 +891,48 @@ R.ajustes = function(){
     <p class="muted" style="font-size:12.5px">Los datos se guardan en línea y los ve todo el equipo que tenga acceso a esta app. ${mode==='local'?'Ahora estás en modo de prueba: lo que cargues queda solo en este dispositivo.':''}</p>
   </div>`;
 };
+
+/* ===== ENVÍOS: la distancia y las tarifas las calcula el proyecto de Google "Calculadora de envios Tatan" ===== */
+let ENV = { cargando:false, res:null, error:'' };
+const kmTxt = n => num(n).toLocaleString('es-AR');
+R.envios = function(){
+  const url = (window.TATAN_CONFIG||{}).enviosUrl; const r = ENV.res;
+  if(!url || !neg().envioClave) return `<div class="stack"><a href="#mas" class="muted">‹ Más</a><h1>Calcular envío</h1><div class="card empty"><p>Falta cargar la clave de la calculadora de envíos.</p>${SECTOR==='todo'?'<a class="btn pri" href="#ajustes">Ir a Ajustes</a>':'<p>Pedile a administración que la cargue en Ajustes.</p>'}</div></div>`;
+  const mapa = r && /^https:\/\/www\.google\.com\/maps\//.test(r.mapa||'') ? r.mapa : '';
+  return `<div class="stack">
+    <a href="#mas" class="muted">‹ Más</a>
+    <h1>Calcular envío</h1>
+    <div class="card stack">
+      <label class="lb">¿A dónde va?<input class="f" id="env-q" data-bind="envQ" value="${esc(U.envQ||'')}" placeholder="Calle y número" maxlength="200" autocomplete="off" enterkeyhint="go"></label>
+      <button class="btn pri" data-act="calcEnvio" ${ENV.cargando?'disabled':''}>${ENV.cargando?'Calculando…':'Calcular'}</button>
+      <p class="muted" style="margin:0;font-size:13px">Busca en Mar del Plata. Para otra localidad, agregala después de una coma: “Calle 21 1200, Miramar”.</p>
+    </div>
+    ${ENV.error?'<div class="banner" role="alert">'+esc(ENV.error)+'</div>':''}
+    ${r?`<div class="card stack" aria-live="polite">
+      <div><span class="muted">Costo del envío</span><div class="num" style="font-size:38px;font-weight:800;line-height:1.1;color:var(--accent)">${$(r.total)}</div><span class="muted">${kmTxt(r.km)} km de ida, unos ${kmTxt(r.minutos)} min en auto</span></div>
+      <div class="totals num"><div class="r"><span>${kmTxt(r.kmCobrados)} km × ${$(r.precioKm)}${r.kmCobrados>r.km?' (ida y vuelta)':''}</span><b>${$(r.costoKm)}</b></div><div class="r"><span>Chofer (${esc(r.tramo)})</span><b>${$(r.chofer)}</b></div></div>
+      <b style="overflow-wrap:anywhere">${esc(r.direccion)}</b>
+      ${r.dudosa?'<div class="banner">Google no está seguro de la dirección. Verificala en el mapa.</div>':''}
+      <div class="row"><button class="btn" data-act="copiarEnvio">Copiar mensaje</button>${mapa?'<a class="btn" style="color:inherit" href="'+esc(mapa)+'" target="_blank" rel="noopener noreferrer">Ver en el mapa</a>':''}</div>
+    </div>`:''}
+  </div>`;
+};
+async function calcularEnvio(){
+  if(ENV.cargando) return;
+  const destino = String(U.envQ||'').trim();
+  if(!destino){ ENV = {cargando:false, res:null, error:'Escribí una dirección de destino.'}; render(); return; }
+  ENV = {cargando:true, res:null, error:''}; render();
+  const corte = new AbortController(); const t = setTimeout(()=>corte.abort(), 30000);
+  try{
+    // text/plain evita la consulta previa del navegador, que Google Apps Script no responde.
+    const resp = await fetch(window.TATAN_CONFIG.enviosUrl, {method:'POST', credentials:'omit', signal:corte.signal, headers:{'Content-Type':'text/plain;charset=utf-8'}, body:JSON.stringify({destino, clave:neg().envioClave})});
+    const d = await resp.json();
+    if(d.pedirClave) ENV = {cargando:false, res:null, error:d.error+(SECTOR==='todo'?' Revisala en Más → Ajustes.':' Avisale a administración.')};
+    else if(d.error || typeof d.total!=='number') ENV = {cargando:false, res:null, error:d.error||'La calculadora no respondió bien. Probá de nuevo.'};
+    else ENV = {cargando:false, res:d, error:''};
+  }catch(e){ console.warn(e); ENV = {cargando:false, res:null, error:'No pude conectarme con la calculadora. Revisá internet y probá de nuevo.'}; }
+  clearTimeout(t); if(U.view==='envios') render();
+}
 
 /* ===== PRODUCCIÓN Y STOCK DE PRODUCTO TERMINADO ===== */
 function progresoPill(p){ const its=p.items||[]; if(!its.length || p.estado==='entregado' || p.estado==='cancelado') return ''; const l=its.filter(x=>x.listo).length; if(!l) return ''; return '<span class="pill '+(l===its.length?'p-ok':'p-pis')+'">'+l+'/'+its.length+' listos</span>'; }
@@ -1844,7 +1892,7 @@ const A = {
     const det = []; Object.values(S.pedidos).forEach(p => (p.items||[]).forEach(i => det.push({pedido:p.id, cliente:p.clienteNombre, entrega:p.entrega, producto:i.nombre, cantidad:i.cant, precio:i.precio, listo:i.listo?'sí':''})));
     hoja('Pedidos detalle', det);
     hoja('Lista de precios', catalogo());
-    hoja('Datos del negocio', [neg()]);
+    hoja('Datos del negocio', [Object.assign(neg(), {envioClave: undefined})]);
     XLSX.writeFile(wb, 'Tatan copia '+today()+'.xlsx');
     toast('Copia descargada');
   },
@@ -2024,6 +2072,8 @@ const A = {
     const MAY = U.listaPre==='may'; const PK = MAY?'precioMay':'precio';
     const items = catalogo().map(p=>{ if(!num(p[PK]) || !(MAY?esListaMay(p):esListaMin(p)) || (d.cat && p.cat!==d.cat)) return p; c++; return Object.assign({}, p, {[PK]: Math.round(num(p[PK])*(1+num(d.pct)/100)/r)*r}); });
     saveDoc('catalogo', {items}); closeSheet(); toast(c+' precios actualizados'); },
+  calcEnvio: () => calcularEnvio(),
+  copiarEnvio: () => { const r=ENV.res; if(r) copy('El envío a '+r.direccion+' cuesta '+$(r.total)+' ('+kmTxt(r.km)+' km desde el local).'); },
   guardarAjustes: () => { const o = Object.assign({}, neg()); document.querySelectorAll('[data-neg]').forEach(el=>{ const k=el.dataset.neg; o[k] = ['costoHora','multiplicador','costoDefault','validez','proxPresupuesto'].includes(k)? num(el.value) : el.value; }); saveDoc('negocio', o); toast('Ajustes guardados'); }
 };
 
@@ -2057,6 +2107,7 @@ let softT=null; function renderSheetSoft(){ clearTimeout(softT); softT=setTimeou
 document.addEventListener('keydown', ev => { if(ev.key==='Escape' && SH) closeSheet();
   if(SH && ev.target.id==='movq' && (ev.key==='ArrowDown'||ev.key==='ArrowUp')){ const bs=[...document.querySelectorAll('#movq-res button')]; if(bs.length){ ev.preventDefault(); SH.sel = ((SH.sel||0) + (ev.key==='ArrowDown'?1:-1) + bs.length) % bs.length; bs.forEach((b,k)=>b.classList.toggle('on', k===SH.sel)); bs[SH.sel].scrollIntoView({block:'nearest'}); } return; }
   if(SH && ev.target.id==='itq' && (ev.key==='ArrowDown'||ev.key==='ArrowUp')){ const n=document.querySelectorAll('#itq-res .results button').length; if(n){ ev.preventDefault(); SH.sel = ((SH.sel||0) + (ev.key==='ArrowDown'?1:-1) + n) % n; pintarResultados(); const on=document.querySelector('#itq-res .results button.on'); if(on) on.scrollIntoView({block:'nearest'}); } return; }
+  if(ev.key==='Enter' && ev.target.id==='env-q'){ ev.preventDefault(); calcularEnvio(); return; }
   if(ev.key==='Enter' && ev.target.dataset && ev.target.dataset.sq){ const b=document.querySelector('.results button.on') || document.querySelector('.results button'); if(b){ ev.preventDefault(); b.click(); } } });
 
 /* Actualización automática: GitHub Pages guarda la página hasta 10 minutos; esto busca si hay una versión nueva y recarga */
