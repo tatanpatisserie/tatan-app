@@ -49,7 +49,7 @@ const COLS = ['pedidos','presupuestos','gastos','clientes','recetas','insumos','
 const S = { pedidos:{}, presupuestos:{}, gastos:{}, clientes:{}, recetas:{}, insumos:{}, stockpt:{}, produccion:{}, proveedores:{}, movprov:{}, empleados:{}, horas:{}, novedades:{}, negocio:{}, catalogo:{items:[]} };
 let SECTOR = 'todo'; let PERFIL = null; let sb = null;
 const SECTORES = {todo:'Dueñas y administración', local:'Local', cocina:'Cocina'};
-const NEG_DEF = { nombre:'Tatan', subtitulo:'Pâtisserie', telefono:'', instagram:'', direccion:'', costoHora:5500, multiplicador:3, costoDefault:35, validez:15, obsPresupuesto:'Presupuesto válido por 15 días.', proxPresupuesto:1, envioClave:'' };
+const NEG_DEF = { nombre:'Tatan', subtitulo:'Pâtisserie', telefono:'', instagram:'', direccion:'', costoHora:5500, multiplicador:3, costoDefault:35, validez:15, obsPresupuesto:'Presupuesto válido por 15 días.', proxPresupuesto:1 };
 const neg = () => Object.assign({}, NEG_DEF, S.negocio||{});
 let mode = 'loading', readOnly = false;
 let USER_ID = '', USER_EMAIL = '', EQUIPO = null;
@@ -881,9 +881,6 @@ R.ajustes = function(){
       <div class="grid2">${f('costoHora','Costo de la hora de trabajo ($)','number')}${f('multiplicador','Multiplicador para precio sugerido','number')}</div>
       ${f('costoDefault','Costo estimado para productos sin receta (% del precio)','number')}
       <p class="muted" style="margin:0;font-size:13px">La hora de trabajo se suma a cada receta según los minutos que lleva. Con multiplicador 3, un producto que cuesta $1.000 se sugiere a $3.000.</p></div>
-    <div class="card stack"><h3>Calculadora de envíos</h3>
-      ${f('envioClave','Clave de la calculadora','password','autocomplete="new-password"')}
-      <p class="muted" style="margin:0;font-size:13px">Es la misma que cargaste en el proyecto de Google, en la propiedad CLAVE. Se escribe una sola vez: el local la usa sin tener que saberla y la cocina no la recibe.</p></div>
     <div class="card stack"><h3>Presupuestos</h3>
       <div class="grid2">${f('validez','Validez (días)','number')}${f('proxPresupuesto','Próximo número','number')}</div>
       <label class="lb">Observaciones por defecto<textarea class="f" id="aj-obs" data-neg="obsPresupuesto">${esc(n.obsPresupuesto)}</textarea></label></div>
@@ -896,8 +893,7 @@ R.ajustes = function(){
 let ENV = { cargando:false, res:null, error:'' };
 const kmTxt = n => num(n).toLocaleString('es-AR');
 R.envios = function(){
-  const url = (window.TATAN_CONFIG||{}).enviosUrl; const r = ENV.res;
-  if(!url || !neg().envioClave) return `<div class="stack"><a href="#mas" class="muted">‹ Más</a><h1>Calcular envío</h1><div class="card empty"><p>Falta cargar la clave de la calculadora de envíos.</p>${SECTOR==='todo'?'<a class="btn pri" href="#ajustes">Ir a Ajustes</a>':'<p>Pedile a administración que la cargue en Ajustes.</p>'}</div></div>`;
+  const r = ENV.res;
   const mapa = r && /^https:\/\/www\.google\.com\/maps\//.test(r.mapa||'') ? r.mapa : '';
   return `<div class="stack">
     <a href="#mas" class="muted">‹ Más</a>
@@ -925,10 +921,12 @@ async function calcularEnvio(){
   const corte = new AbortController(); const t = setTimeout(()=>corte.abort(), 30000);
   try{
     // text/plain evita la consulta previa del navegador, que Google Apps Script no responde.
-    const resp = await fetch(window.TATAN_CONFIG.enviosUrl, {method:'POST', credentials:'omit', signal:corte.signal, headers:{'Content-Type':'text/plain;charset=utf-8'}, body:JSON.stringify({destino, clave:neg().envioClave})});
+    const { data } = await sb.auth.getSession(); const sesion = data && data.session && data.session.access_token;
+    if(!sesion) throw new Error('sin sesión');
+    const cfg = window.TATAN_CONFIG;
+    const resp = await fetch(cfg.enviosUrl, {method:'POST', credentials:'omit', signal:corte.signal, headers:{'Content-Type':'text/plain;charset=utf-8'}, body:JSON.stringify({destino, sesion, apikey:cfg.anonKey})});
     const d = await resp.json();
-    if(d.pedirClave) ENV = {cargando:false, res:null, error:d.error+(SECTOR==='todo'?' Revisala en Más → Ajustes.':' Avisale a administración.')};
-    else if(d.error || typeof d.total!=='number') ENV = {cargando:false, res:null, error:d.error||'La calculadora no respondió bien. Probá de nuevo.'};
+    if(d.error || typeof d.total!=='number') ENV = {cargando:false, res:null, error:d.error||'La calculadora no respondió bien. Probá de nuevo.'};
     else ENV = {cargando:false, res:d, error:''};
   }catch(e){ console.warn(e); ENV = {cargando:false, res:null, error:'No pude conectarme con la calculadora. Revisá internet y probá de nuevo.'}; }
   clearTimeout(t); if(U.view==='envios') render();
@@ -1892,7 +1890,7 @@ const A = {
     const det = []; Object.values(S.pedidos).forEach(p => (p.items||[]).forEach(i => det.push({pedido:p.id, cliente:p.clienteNombre, entrega:p.entrega, producto:i.nombre, cantidad:i.cant, precio:i.precio, listo:i.listo?'sí':''})));
     hoja('Pedidos detalle', det);
     hoja('Lista de precios', catalogo());
-    hoja('Datos del negocio', [Object.assign(neg(), {envioClave: undefined})]);
+    hoja('Datos del negocio', [neg()]);
     XLSX.writeFile(wb, 'Tatan copia '+today()+'.xlsx');
     toast('Copia descargada');
   },
