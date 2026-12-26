@@ -370,7 +370,7 @@ function route(){ const h = (location.hash||'').slice(1); const ok = ALLOWED[SEC
 window.addEventListener('hashchange', route);
 
 /* ---------- render principal ---------- */
-function render(){
+function render(forzar){
   setSync();
   const n = neg();
   document.getElementById('brand').innerHTML = '<img src="logo-tatan.png" alt="'+esc(n.nombre||'Tatan')+'" class="logo">';
@@ -381,6 +381,8 @@ function render(){
   document.getElementById('tabs').innerHTML = tabs.map(([k,l,ic]) => '<a href="#'+k+'"'+(k===active?' aria-current="page"':'')+'>'+svg(ic)+'<span>'+l+'</span></a>').join('');
   if(mode==='loading') return;
   const ae = document.activeElement; const keep = ae && ae.id && document.getElementById('view').contains(ae) ? {id:ae.id, s:ae.selectionStart, e:ae.selectionEnd} : null;
+  // Mientras se escribe la dirección del envío no se redibuja: en el celular traba el teclado.
+  if(forzar!==true && U.view==='envios' && ae && ae.id==='env-q') return;
   const v = document.getElementById('view'); v.classList.toggle('wide', U.view==='semana');
   v.innerHTML = (readOnly?'<div class="banner">Estás viendo en modo lectura. Para cargar pedidos pedí acceso de edición.</div>':'') + (R[U.view]||R.inicio)();
   if(keep){ const el=document.getElementById(keep.id); if(el){ el.focus(); try{ el.setSelectionRange(keep.s,keep.e); }catch(e){} } }
@@ -899,7 +901,7 @@ R.envios = function(){
     <a href="#mas" class="muted">‹ Más</a>
     <h1>Calcular envío</h1>
     <div class="card stack">
-      <label class="lb">¿A dónde va?<input class="f" id="env-q" data-bind="envQ" value="${esc(U.envQ||'')}" placeholder="Calle y número" maxlength="200" autocomplete="off" enterkeyhint="go"></label>
+      <label class="lb">¿A dónde va?<input class="f" id="env-q" value="${esc(U.envQ||'')}" placeholder="Calle y número" maxlength="200" autocomplete="off" enterkeyhint="go"></label>
       <button class="btn pri" data-act="calcEnvio" ${ENV.cargando?'disabled':''}>${ENV.cargando?'Calculando…':'Calcular'}</button>
       <p class="muted" style="margin:0;font-size:13px">Busca en Mar del Plata. Para otra localidad, agregala después de una coma: “Calle 21 1200, Miramar”.</p>
     </div>
@@ -916,8 +918,9 @@ R.envios = function(){
 async function calcularEnvio(){
   if(ENV.cargando) return;
   const destino = String(U.envQ||'').trim();
-  if(!destino){ ENV = {cargando:false, res:null, error:'Escribí una dirección de destino.'}; render(); return; }
-  ENV = {cargando:true, res:null, error:''}; render();
+  if(!destino){ ENV = {cargando:false, res:null, error:'Escribí una dirección de destino.'}; render(true); return; }
+  const campo = document.getElementById('env-q'); if(campo) campo.blur(); // cierra el teclado para ver el resultado
+  ENV = {cargando:true, res:null, error:''}; render(true);
   const corte = new AbortController(); const t = setTimeout(()=>corte.abort(), 30000);
   try{
     // text/plain evita la consulta previa del navegador, que Google Apps Script no responde.
@@ -929,7 +932,7 @@ async function calcularEnvio(){
     if(d.error || typeof d.total!=='number') ENV = {cargando:false, res:null, error:d.error||'La calculadora no respondió bien. Probá de nuevo.'};
     else ENV = {cargando:false, res:d, error:''};
   }catch(e){ console.warn(e); ENV = {cargando:false, res:null, error:'No pude conectarme con la calculadora. Revisá internet y probá de nuevo.'}; }
-  clearTimeout(t); if(U.view==='envios') render();
+  clearTimeout(t); if(U.view==='envios') render(true);
 }
 
 /* ===== PRODUCCIÓN Y STOCK DE PRODUCTO TERMINADO ===== */
@@ -2085,6 +2088,7 @@ document.addEventListener('click', ev => {
 function setPath(o, path, v){ o[path]=v; }
 document.addEventListener('input', ev => {
   const el = ev.target;
+  if(el.id==='env-q'){ U.envQ = el.value; return; }
   if(el.dataset.bind){ U[el.dataset.bind] = el.value; render(); return; }
   if(!SH) return;
   const d = SH.draft;
